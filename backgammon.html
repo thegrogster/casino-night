@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backgammon · Casino Night</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .boardwrap { position: relative; }
+  #board { width: 100%; height: auto; display: block; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #board [data-pt] { cursor: pointer; }
+  .tgt { animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .status { font-family: Georgia, serif; font-size: 18px; font-weight: 700; flex: 1; min-width: 200px; }
+  .status.win { color: var(--gold); }
+  .status.lose { color: #ffb3b3; }
+  .coach { border-left: 4px solid var(--gold); }
+  .coach .tip { color: var(--muted); font-size: 14px; line-height: 1.55; margin-bottom: 12px; }
+  .coach .best { font-size: 15px; margin-bottom: 6px; }
+  .coach .best b.mv { font-family: Georgia, serif; font-size: 18px; color: var(--gold); }
+  .coach ul { margin: 6px 0 12px; padding-left: 20px; line-height: 1.55; font-size: 14px; }
+  .coach ul b { color: #fff; }
+  .rating { display: inline-block; font-weight: 800; font-size: 13px; letter-spacing: .5px; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
+  .r-best { background: var(--gold); color: #3a2a06; }
+  .r-good { background: #2a7d46; }
+  .r-ok { background: rgba(255,255,255,.2); }
+  .r-mistake { background: #b8632d; }
+  .r-blunder { background: var(--red); }
+  .coach .note { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .coach-off { color: var(--muted); font-size: 14px; }
+  .setrow { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .setrow .lbl { width: 86px; color: var(--muted); font-size: 13px; }
+  #log { max-height: 260px; overflow-y: auto; }
+  #log li { font-size: 13px; padding: 6px 10px; }
+  #log li.game { background: rgba(233,196,106,.16); font-weight: 700; }
+  details.rules summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+  details.rules { line-height: 1.6; font-size: 14px; }
+  details.rules p, details.rules li { color: rgba(255,255,255,.85); }
+  .layout2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .layout2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="top"></div>
+
+  <section class="panel" style="padding:12px">
+    <div class="boardwrap">
+      <svg id="board" viewBox="0 0 920 640" role="img" aria-label="Backgammon board"></svg>
+    </div>
+    <div class="bar">
+      <div class="status" id="status">Press New game to start</div>
+      <div class="controls">
+        <button id="rollBtn" class="primary">Roll<kbd>Space</kbd></button>
+        <button id="undoBtn">Undo<kbd>U</kbd></button>
+        <button id="doneBtn" class="primary">Done<kbd>Enter</kbd></button>
+        <button id="newBtn">New game</button>
+      </div>
+    </div>
+    <div class="hint" id="pips"></div>
+  </section>
+
+  <div class="layout2">
+    <section class="panel coach" id="coachPanel">
+      <h2>Coach</h2>
+      <div id="coach"></div>
+    </section>
+    <div>
+      <section class="panel">
+        <h2>Settings</h2>
+        <div class="setrow"><span class="lbl">Computer</span><div class="toggle" id="levelT"></div></div>
+        <div class="setrow"><span class="lbl">Coach</span><div class="toggle"><button id="coachOn">On</button><button id="coachOff">Off</button></div></div>
+        <div class="setrow"><span class="lbl">Arrows</span><div class="toggle"><button id="arrOn">On</button><button id="arrOff">Off</button></div></div>
+        <div class="setrow"><span class="lbl">Stake</span><div class="toggle" id="stakeT"></div></div>
+        <div class="hint" style="margin-top:0">The stake is play money from your bankroll and applies from the next game. A gammon pays double, a backgammon triple. "Free" plays for nothing.</div>
+      </section>
+      <section class="panel">
+        <h2>Score</h2>
+        <div class="pills" id="score"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>Game log</h2>
+    <ul class="lines" id="log"></ul>
+  </section>
+
+  <section class="panel">
+    <details class="rules">
+      <summary>How to play backgammon (quick refresher)</summary>
+      <p><b>Goal:</b> be the first to move all 15 of your checkers (white) around the board into your home board (points 1 to 6, bottom right) and then off the board. You move from 24 down to 1, counter-clockwise. The computer (black) moves the opposite way.</p>
+      <ul>
+        <li><b>Moving:</b> each die is a separate move. With 5 and 3 you can move one checker 5 and another 3, or one checker 8 (if the stop in between is open). Doubles let you move that number four times.</li>
+        <li><b>Where you can land:</b> any point that's empty, has your own checkers, or has just <b>one</b> of theirs. Two or more of theirs make a "point" you can't land on.</li>
+        <li><b>Hitting:</b> landing on a single opposing checker (a "blot") sends it to the bar. It has to come back in from the start before that player can move anything else.</li>
+        <li><b>The bar:</b> if you're on the bar, you enter on their home board (points 24 to 19 here): a 1 enters on 24, a 6 on 19. If those points are blocked you lose your turn.</li>
+        <li><b>You must use both dice if you can.</b> If only one can be played, you must play the larger one if possible. The game only lets you make legal moves, so don't worry about memorizing this.</li>
+        <li><b>Bearing off:</b> once all 15 are in your home board, a die takes a checker off from the matching point. A higher number than you need can bear off from your highest point.</li>
+        <li><b>Winning:</b> a normal win counts 1. If the loser hasn't borne off any checkers it's a <b>gammon</b> (2). If they also still have a checker on the bar or in your home board it's a <b>backgammon</b> (3).</li>
+      </ul>
+      <p><b>Strategy in one breath:</b> make points (two checkers together), especially your 5-point, 4-point and 7 (the "bar point"). Don't leave single checkers where they're easy to hit. Hit their blots when it's safe. If you're well ahead in the race, run home; if you're behind, hold a point in their home and wait for a shot.</p>
+    </details>
+  </section>
+</div>
+
+<script src="common.js"></script>
+<script src="bg-engine.js"></script>
+<script>
+mountHeader('backgammon.html', 'Back<span>gammon</span>', 'Race your checkers home. Coach mode teaches you as you play.');
+
+const { OP } = BG;
+const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
+const STAKES = [0, 10, 25, 100];
+const SETTINGS_KEY = 'casinoNight.backgammon';
+let level = 'medium', coachOn = true, arrowsOn = true, stake = 0;
+try {
+  const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  if (LEVELS.some(l => l[0] === s.level)) level = s.level;
+  if (typeof s.coachOn === 'boolean') coachOn = s.coachOn;
+  if (typeof s.arrowsOn === 'boolean') arrowsOn = s.arrowsOn;
+  if (STAKES.includes(s.stake)) stake = s.stake;
+} catch (e) {}
+const save = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level, coachOn, arrowsOn, stake })); } catch (e) {} };
+
+let pos = BG.startPos();          // always from your side
+let phase = 'idle';               // idle | opening | roll | move | ai | over
+let dice = [], diceLeft = [], aiDice = [], aiDiceLeft = [];
+let turnStart = null, history = [], movesMade = [], turnMax = 0, allowedDice = null;
+let selected = null, targets = new Map();
+let lastAi = [];
+let turnAnalysis = null, coachState = null, coachToken = 0;
+let gameStake = 0, statusText = 'Press New game to start', statusCls = '';
+const stats = { won: 0, lost: 0, gammons: 0, net: 0 };
+
+/* ---------- Helpers ---------- */
+const removeOne = (arr, v) => { const i = arr.indexOf(v); return arr.slice(0, i).concat(arr.slice(i + 1)); };
+const d6 = () => 1 + randInt(6);
+const toBoard = m => [m[0] === 25 ? 25 : 25 - m[0], m[1] === 0 ? 0 : 25 - m[1], m[2], m[3]];
+function setStatus(t, cls) { statusText = t; statusCls = cls || ''; }
+function log(html, cls) {
+  const li = document.createElement('li');
+  if (cls) li.className = cls;
+  li.innerHTML = html;
+  const ul = $('log');
+  ul.prepend(li);
+  while (ul.children.length > 120) ul.lastChild.remove();
+}
+
+// Single moves you can make now that still allow a full legal play.
+function singles(p, left, used) {
+  const res = [];
+  if (used >= turnMax) return res;
+  for (const d of new Set(left)) {
+    if (turnMax === 1 && allowedDice && !allowedDice.has(d)) continue;
+    const rest = removeOne(left, d);
+    for (let s = 25; s >= 1; s--) {
+      if (!p[s]) continue;
+      const t = BG.target(p, s, d);
+      if (t < 0) continue;
+      const { q, hit } = BG.applyMove(p, s, t);
+      if (used + 1 + BG.maxUsable(q, rest) !== turnMax) continue;
+      res.push({ s, t, d, hit, q, rest });
+    }
+  }
+  return res;
+}
+// Everywhere the checker on point s can reach this turn, with the moves to get there.
+function targetsFrom(s) {
+  const out = new Map();
+  const queue = [{ p: pos, left: diceLeft, used: movesMade.length, at: s, path: [] }];
+  while (queue.length) {
+    const st = queue.shift();
+    for (const m of singles(st.p, st.left, st.used)) {
+      if (m.s !== st.at) continue;
+      const path = st.path.concat([m]);
+      if (!out.has(m.t)) out.set(m.t, path);
+      if (m.t >= 1) queue.push({ p: m.q, left: m.rest, used: st.used + 1, at: m.t, path });
+    }
+  }
+  return out;
+}
+const moveComplete = () => phase === 'move' && singles(pos, diceLeft, movesMade.length).length === 0;
+
+/* ---------- Game flow ---------- */
+async function rollAnim(setter, finalVals) {
+  for (let i = 0; i < 7; i++) { setter(finalVals.map(() => d6())); render(); await sleep(55); }
+  setter(finalVals); render();
+}
+
+async function newGame() {
+  if (phase === 'ai' || phase === 'opening') return;
+  if (phase === 'roll' || phase === 'move') {
+    if (gameStake && !confirm(`Start a new game? You'll forfeit this one and lose your ${money(gameStake)} stake.`)) return;
+    if (gameStake) settle({ winner: 'them', mult: 1 }, true);
+  }
+  if (stake > Bank.get()) { setStatus(`Your bankroll can't cover a ${money(stake)} stake. Pick a smaller one, or play free.`, 'lose'); render(); return; }
+  gameStake = stake;
+  pos = BG.startPos();
+  lastAi = []; dice = []; aiDice = []; diceLeft = []; aiDiceLeft = []; selected = null; targets = new Map();
+  phase = 'opening';
+  updateCoach();
+  log(`New game · computer: ${level}${gameStake ? ' · stake ' + money(gameStake) : ' · free play'}`, 'game');
+  setStatus('Rolling to see who goes first…');
+  let a, b;
+  do {
+    a = d6(); b = d6();
+    await Promise.all([rollAnim(v => { dice = v; }, [a]), rollAnim(v => { aiDice = v; }, [b])]);
+    if (a === b) { setStatus(`Both rolled ${a}. Rolling again…`); render(); await sleep(900); }
+  } while (a === b);
+  await sleep(500);
+  if (a > b) {
+    log(`You rolled ${a}, the computer rolled ${b}. You go first with ${a}-${b}.`);
+    aiDice = [];
+    startMove(a, b);
+  } else {
+    log(`The computer rolled ${b}, you rolled ${a}. The computer goes first with ${b}-${a}.`);
+    dice = [];
+    aiTurn([b, a]);
+  }
+}
+
+function startRoll() {
+  phase = 'roll';
+  dice = []; diceLeft = [];
+  setStatus('Your turn: roll the dice');
+  updateCoach();
+  render();
+}
+
+async function rollHuman() {
+  if (phase !== 'roll') return;
+  phase = 'rolling';
+  const a = d6(), b = d6();
+  await rollAnim(v => { dice = v; }, [a, b]);
+  startMove(a, b);
+}
+
+function startMove(a, b) {
+  dice = [a, b];
+  diceLeft = BG.diceFor(a, b);
+  turnStart = pos.slice();
+  history = []; movesMade = []; selected = null; targets = new Map();
+  const plays = BG.genPlays(pos, diceLeft);
+  turnMax = plays.length ? plays[0].moves.length : 0;
+  allowedDice = turnMax === 1 ? new Set(plays.map(p => p.moves[0][2])) : null;
+  turnAnalysis = null;
+  phase = 'move';
+  if (!turnMax) {
+    setStatus(`You rolled ${a}-${b} but can't move: every landing spot is blocked.`, 'lose');
+    log(`You rolled ${a}-${b}: no legal moves.`);
+    updateCoach();
+    render();
+    setTimeout(() => { if (phase === 'move' && !turnMax) endHumanTurn(); }, 2200);
+    return;
+  }
+  setStatus(`You rolled ${a}-${b}${a === b ? ' (doubles: four moves)' : ''}. Click a checker to move it.`);
+  updateCoach();
+  render();
+}
+
+function doMoves(path) {
+  for (const m of path) {
+    history.push({ pos, diceLeft, movesMade: movesMade.slice() });
+    pos = m.q;
+    diceLeft = m.rest;
+    movesMade.push([m.s, m.t, m.d, m.hit]);
+  }
+  selected = null; targets = new Map();
+  lastAi = [];
+  if (moveComplete()) setStatus('Move finished. Press Done, or Undo to change it.');
+  else setStatus(`Dice left: ${diceLeft.join(', ')}`);
+  updateCoach();
+  render();
+}
+
+function undo() {
+  if (phase !== 'move' || !history.length) return;
+  const h = history.pop();
+  pos = h.pos; diceLeft = h.diceLeft; movesMade = h.movesMade;
+  selected = null; targets = new Map();
+  setStatus(movesMade.length ? `Dice left: ${diceLeft.join(', ')}` : `You rolled ${dice[0]}-${dice[1]}. Click a checker to move it.`);
+  updateCoach();
+  render();
+}
+
+function endHumanTurn() {
+  if (phase !== 'move' || !moveComplete()) return;
+  if (movesMade.length) log(`You: ${dice[0]}-${dice[1]} · ${BG.describe(movesMade)}`);
+  const res = BG.gameResult(pos);
+  if (res) return finish(res);
+  aiTurn();
+}
+
+async function aiTurn(openingDice) {
+  phase = 'ai';
+  selected = null; targets = new Map(); coachState = null;
+  dice = [];
+  setStatus('Computer is thinking…');
+  updateCoach();
+  let a, b;
+  if (openingDice) { [a, b] = openingDice; aiDice = [a, b]; render(); }
+  else { a = d6(); b = d6(); await sleep(400); await rollAnim(v => { aiDice = v; }, [a, b]); }
+  aiDiceLeft = BG.diceFor(a, b);
+  render();
+  await sleep(350);
+  let fp = BG.flip(pos);
+  const play = BG.choose(fp, a, b, level);
+  lastAi = [];
+  if (!play || !play.moves.length) {
+    log(`Computer: ${a}-${b} · can't move`);
+    setStatus(`The computer rolled ${a}-${b} and can't move.`);
+    render();
+    await sleep(1200);
+  } else {
+    for (const m of play.moves) {
+      fp = BG.applyMove(fp, m[0], m[1]).q;
+      pos = BG.flip(fp);
+      aiDiceLeft = removeOne(aiDiceLeft, m[2]);
+      lastAi.push(toBoard(m));
+      render();
+      await sleep(level === 'hard' ? 520 : 460);
+    }
+    log(`Computer: ${a}-${b} · ${BG.describe(lastAi)}${lastAi.some(m => m[3]) ? ' (hit you!)' : ''}`);
+  }
+  const res = BG.gameResult(pos);
+  if (res) return finish(res);
+  aiDice = [];
+  startRoll();
+  if (lastAi.some(m => m[3])) setStatus('You were hit! Roll to bring your checker back in.', 'lose');
+  render();
+}
+
+function settle(res, forfeit) {
+  const mult = res.mult;
+  if (res.winner === 'me') { stats.won++; if (mult > 1) stats.gammons++; }
+  else stats.lost++;
+  if (gameStake) {
+    const amt = gameStake * mult;
+    if (res.winner === 'me') { Bank.add(amt); stats.net += amt; }
+    else { const paid = Math.min(amt, Bank.get()); Bank.add(-paid); stats.net -= paid; }
+  }
+  if (forfeit) log('You forfeited the game.');
+}
+
+function finish(res) {
+  phase = 'over';
+  selected = null; targets = new Map(); coachState = null;
+  settle(res);
+  const kind = { 1: 'a single game', 2: 'a gammon (double)', 3: 'a backgammon (triple)' }[res.mult];
+  const pay = gameStake ? ` · ${res.winner === 'me' ? '+' : '−'}${money(gameStake * res.mult)}` : '';
+  if (res.winner === 'me') { setStatus(`You win ${kind}!${pay}`, 'win'); log(`You won ${kind}${pay}`, 'game'); }
+  else { setStatus(`The computer wins ${kind}.${pay}`, 'lose'); log(`Computer won ${kind}${pay}`, 'game'); }
+  updateCoach();
+  render();
+}
+
+/* ---------- Coach ---------- */
+function rate(loss) {
+  if (loss <= 1.5) return ['r-best', 'Best move', 'That\'s the move I\'d play too.'];
+  if (loss <= 5) return ['r-good', 'Good move', 'Very close to the best play.'];
+  if (loss <= 12) return ['r-ok', 'Okay', 'Not bad, but there was something better.'];
+  if (loss <= 25) return ['r-mistake', 'Mistake', 'There was a clearly better move.'];
+  return ['r-blunder', 'Blunder', 'This one costs a lot. Try Undo and have another go.'];
+}
+function updateCoach() {
+  const token = ++coachToken;
+  if (!coachOn) { coachState = null; renderCoach(); return; }
+  if (phase !== 'move' || !turnMax) { coachState = null; renderCoach(); return; }
+  coachState = { thinking: true };
+  renderCoach();
+  setTimeout(() => {
+    if (token !== coachToken || phase !== 'move') return;
+    if (!turnAnalysis) turnAnalysis = BG.analyze(turnStart, BG.diceFor(dice[0], dice[1]));
+    const best = turnAnalysis.ranked[0];
+    const st = { best, headline: BG.headline(turnStart) };
+    if (!movesMade.length) {
+      st.mode = 'start';
+      st.next = best.play.moves;
+    } else if (moveComplete()) {
+      st.mode = 'done';
+      const same = BG.key(pos) === BG.key(best.play.pos);
+      const eq = same ? best.eq : BG.lookahead(pos);
+      st.loss = Math.max(0, best.eq - eq);
+      st.next = [];
+      st.mine = BG.summary(pos);
+    } else {
+      const rest = BG.analyze(pos, diceLeft);
+      const r = rest.ranked[0];
+      st.mode = 'partial';
+      st.onTrack = r && best.eq - r.eq <= 1.5;
+      st.next = r ? r.play.moves : [];
+      st.restEq = r ? r.eq : 0;
+    }
+    coachState = st;
+    renderCoach();
+    render();
+  }, 20);
+}
+function renderCoach() {
+  const el = $('coach');
+  $('coachPanel').style.borderLeftColor = coachOn ? '' : 'transparent';
+  if (!coachOn) {
+    el.innerHTML = '<div class="coach-off">The coach is off. Turn it on in Settings to get the best move explained on every turn.</div>';
+    return;
+  }
+  if (phase === 'idle') { el.innerHTML = '<div class="tip">Press <b>New game</b>. Each turn I\'ll show the best move, explain why, and tell you how your own move compares. You can switch me off any time in Settings.</div>'; return; }
+  if (phase === 'opening') { el.innerHTML = '<div class="tip">Each side rolls one die. The higher roll goes first and plays both numbers.</div>'; return; }
+  if (phase === 'over') { el.innerHTML = '<div class="tip">Game over. Press <b>New game</b> for another.</div>'; return; }
+  if (phase === 'ai' || phase === 'rolling') { el.innerHTML = '<div class="tip">Watch the computer\'s move. Its last move stays on the board as faint arrows.</div>'; return; }
+  if (phase === 'roll') {
+    el.innerHTML = `<div class="tip">${BG.headline(pos)}</div><div class="tip">Roll when you're ready (<kbd>Space</kbd>).</div>`;
+    return;
+  }
+  if (!turnMax) {
+    el.innerHTML = '<div class="tip">No legal moves this time: every point your dice could reach has two or more of their checkers on it. Your turn passes.</div>';
+    return;
+  }
+  const st = coachState;
+  if (!st || st.thinking) { el.innerHTML = '<div class="tip">Thinking…</div>'; return; }
+  const bestMv = BG.describe(st.best.play.moves);
+  const why = BG.reasons(turnStart, st.best.play.pos, st.best.play.moves);
+  const whyHtml = (st.best.book ? `<ul><li><b>Standard opening:</b> it ${st.best.book}.</li>` : '<ul>') + why.map(r => `<li>${r}</li>`).join('') + '</ul>';
+  let html = `<div class="tip">${st.headline}</div>`;
+  if (st.mode === 'start') {
+    html += `<div class="best">Best move: <b class="mv">${bestMv}</b></div>${whyHtml}`;
+    html += `<div class="controls"><button id="playBest">Play it for me</button></div>`;
+    html += `<div class="note">Gold arrows show it on the board. Click a checker to move it yourself.</div>`;
+  } else if (st.mode === 'partial') {
+    html += st.onTrack
+      ? `<div class="best">Good, that's on track. Next: <b class="mv">${BG.describe(st.next)}</b></div>`
+      : `<div class="best">That's not part of the best move (<b class="mv">${bestMv}</b>). Best way to finish from here: <b>${BG.describe(st.next)}</b>.</div><div class="note">Press Undo if you'd rather start over.</div>`;
+  } else if (st.mode === 'done') {
+    const [cls, label, text] = rate(st.loss);
+    html += `<div class="rating ${cls}">${label}</div><div class="best">${text}</div>`;
+    if (st.loss > 1.5) {
+      html += `<div class="best">Best was <b class="mv">${bestMv}</b></div>${whyHtml}`;
+      if (st.mine.contact && st.mine.shots > (BG.summary(st.best.play.pos).shots) + 3)
+        html += `<div class="note">Your move leaves a blot they hit with ${st.mine.shots} of 36 rolls.</div>`;
+      html += `<div class="controls"><button id="undoAll">Undo and try again</button><button id="playBest">Play the best move</button></div>`;
+    }
+    html += `<div class="note">Press <b>Done</b> to finish your turn.</div>`;
+  }
+  el.innerHTML = html;
+  const pb = $('playBest');
+  if (pb) pb.onclick = () => playBestForMe();
+  const ua = $('undoAll');
+  if (ua) ua.onclick = () => { while (history.length) undo(); };
+}
+function playBestForMe() {
+  if (phase !== 'move' || !turnAnalysis) return;
+  while (history.length) { const h = history.pop(); pos = h.pos; diceLeft = h.diceLeft; movesMade = h.movesMade; }
+  const path = [];
+  let p = pos, left = diceLeft;
+  for (const [s, t, d, hit] of turnAnalysis.ranked[0].play.moves) {
+    const { q } = BG.applyMove(p, s, t);
+    const rest = removeOne(left, d);
+    path.push({ s, t, d, hit, q, rest });
+    p = q; left = rest;
+  }
+  doMoves(path);
+}
+
+/* ---------- Drawing ---------- */
+const W = 60, LX = 20, RX = 440, TOP = 30, BOT = 610, PH = 240, R = 25, MID = 320;
+function pointX(i) {
+  if (i >= 13) return (i <= 18 ? LX + (i - 13) * W : RX + (i - 19) * W) + W / 2;
+  return (i >= 7 ? LX + (12 - i) * W : RX + (6 - i) * W) + W / 2;
+}
+const isTop = i => i >= 13;
+function stackY(i, k, n) {
+  const step = n > 5 ? (PH - 2 * R) / (n - 1) : 2 * R;
+  return isTop(i) ? TOP + R + k * step : BOT - R - k * step;
+}
+// Where an arrow should start or end for a point (side: 'me' or 'them' for bar/off).
+function anchorXY(i, side) {
+  if (i === 25) return [410, side === 'me' ? MID - 60 : MID + 60];
+  if (i === 0) return [865, side === 'me' ? 470 : 170];
+  return [pointX(i), isTop(i) ? TOP + 95 : BOT - 95];
+}
+function checker(x, y, mine, extra = '') {
+  return mine
+    ? `<g ${extra}><circle cx="${x}" cy="${y}" r="${R - 1}" fill="#f6f1e4" stroke="#b5a580" stroke-width="2"/><circle cx="${x}" cy="${y}" r="${R - 9}" fill="none" stroke="#d9ccab" stroke-width="2"/></g>`
+    : `<g ${extra}><circle cx="${x}" cy="${y}" r="${R - 1}" fill="#26262b" stroke="#000" stroke-width="2"/><circle cx="${x}" cy="${y}" r="${R - 9}" fill="none" stroke="#4a4a52" stroke-width="2"/></g>`;
+}
+function die(x, y, v, size, faded, dark) {
+  const s = size, pipR = s * 0.09, o = s * 0.26;
+  const spots = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+    5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }[v];
+  const fill = dark ? '#26262b' : '#fbf7ee', pip = dark ? '#fbf7ee' : '#1d1d1f';
+  return `<g opacity="${faded ? .3 : 1}"><rect x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}" rx="${s * .18}" fill="${fill}" stroke="rgba(0,0,0,.5)" stroke-width="1.5"/>` +
+    spots.map(([a, b]) => `<circle cx="${x + a * o}" cy="${y + b * o}" r="${pipR}" fill="${pip}"/>`).join('') + '</g>';
+}
+function arrow(from, to, side, color, dash, label) {
+  const [x1, y1] = anchorXY(from, side), [x2, y2] = anchorXY(to, side);
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, dx = x2 - x1, dy = y2 - y1;
+  const bend = Math.min(80, Math.hypot(dx, dy) * 0.25);
+  const len = Math.hypot(dx, dy) || 1;
+  const cx = mx - dy / len * bend, cy = my + dx / len * bend;
+  const id = color === 'gold' ? 'ahGold' : 'ahGrey';
+  const stroke = color === 'gold' ? '#e9c46a' : 'rgba(255,255,255,.55)';
+  let s = `<path d="M${x1},${y1} Q${cx},${cy} ${x2},${y2}" fill="none" stroke="${stroke}" stroke-width="5" ${dash ? 'stroke-dasharray="10 7"' : ''} marker-end="url(#${id})" stroke-linecap="round"/>`;
+  if (label) s += `<circle cx="${cx * .5 + mx * .5}" cy="${cy * .5 + my * .5}" r="12" fill="${stroke}"/><text x="${cx * .5 + mx * .5}" y="${cy * .5 + my * .5 + 4.5}" text-anchor="middle" font-size="13" font-weight="800" fill="#3a2a06">${label}</text>`;
+  return s;
+}
+
+function render() {
+  const svg = $('board');
+  let s = `<defs>
+    <marker id="ahGold" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e9c46a"/></marker>
+    <marker id="ahGrey" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="rgba(255,255,255,.7)"/></marker>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5a35"/><stop offset="1" stop-color="#5a3519"/></linearGradient>
+    <radialGradient id="felt" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#2a7550"/><stop offset="1" stop-color="#174a31"/></radialGradient>
+  </defs>`;
+  // frame, felt, bar, tray
+  s += `<rect x="0" y="0" width="810" height="640" rx="14" fill="url(#wood)"/>`;
+  s += `<rect x="${LX}" y="${TOP}" width="360" height="${BOT - TOP}" fill="url(#felt)"/><rect x="${RX}" y="${TOP}" width="360" height="${BOT - TOP}" fill="url(#felt)"/>`;
+  s += `<rect x="380" y="${TOP}" width="60" height="${BOT - TOP}" fill="#4a2c16"/>`;
+  s += `<rect x="818" y="0" width="102" height="640" rx="14" fill="url(#wood)"/>`;
+  s += `<rect x="830" y="${TOP}" width="78" height="270" rx="6" fill="#174a31"/><rect x="830" y="340" width="78" height="270" rx="6" fill="#174a31"/>`;
+  s += `<text x="869" y="${TOP + 18}" text-anchor="middle" font-size="11" fill="rgba(255,255,255,.55)" font-weight="700">THEIRS</text>`;
+  s += `<text x="869" y="${BOT - 8}" text-anchor="middle" font-size="11" fill="rgba(255,255,255,.55)" font-weight="700">YOURS</text>`;
+  // points + numbers
+  const canTarget = selected !== null ? targets : new Map();
+  for (let i = 1; i <= 24; i++) {
+    const x = pointX(i), top = isTop(i);
+    const col = i % 2 ? '#9b1c22' : '#d8c59a';
+    const tipY = top ? TOP + PH : BOT - PH, baseY = top ? TOP : BOT;
+    s += `<polygon points="${x - W / 2 + 2},${baseY} ${x + W / 2 - 2},${baseY} ${x},${tipY}" fill="${col}"/>`;
+    if (canTarget.has(i)) s += `<polygon class="tgt" points="${x - W / 2 + 2},${baseY} ${x + W / 2 - 2},${baseY} ${x},${tipY}" fill="#e9c46a" opacity=".6"/>`;
+    s += `<text x="${x}" y="${top ? 20 : 629}" text-anchor="middle" font-size="13" font-weight="700" fill="rgba(255,255,255,.75)">${i}</text>`;
+  }
+  // checkers on points
+  for (let i = 1; i <= 24; i++) {
+    const n = pos[i] || pos[OP + i], mine = pos[i] > 0;
+    for (let k = 0; k < n; k++) {
+      const isSel = mine && selected === i && k === n - 1;
+      s += checker(pointX(i), stackY(i, k, n), mine, isSel ? '' : '');
+      if (isSel) s += `<circle cx="${pointX(i)}" cy="${stackY(i, k, n)}" r="${R + 2}" fill="none" stroke="#e9c46a" stroke-width="5"/>`;
+    }
+    if (n > 5) s += `<text x="${pointX(i)}" y="${stackY(i, n - 1, n) + 5}" text-anchor="middle" font-size="15" font-weight="800" fill="${mine ? '#3a2a06' : '#fff'}">${n}</text>`;
+  }
+  // bar
+  for (let k = 0; k < pos[25]; k++) {
+    const y = MID - R - 8 - k * Math.min(2 * R, 230 / Math.max(1, pos[25]));
+    s += checker(410, y, true);
+    if (selected === 25 && k === pos[25] - 1) s += `<circle cx="410" cy="${y}" r="${R + 2}" fill="none" stroke="#e9c46a" stroke-width="5"/>`;
+  }
+  for (let k = 0; k < pos[OP]; k++) s += checker(410, MID + R + 8 + k * Math.min(2 * R, 230 / Math.max(1, pos[OP])), false);
+  // borne off
+  for (let k = 0; k < pos[0]; k++) s += `<rect x="836" y="${BOT - 26 - k * 15}" width="66" height="12" rx="3" fill="#f6f1e4" stroke="#b5a580"/>`;
+  for (let k = 0; k < pos[OP + 25]; k++) s += `<rect x="836" y="${TOP + 26 + k * 15}" width="66" height="12" rx="3" fill="#26262b" stroke="#000"/>`;
+  if (canTarget.has(0)) s += `<rect class="tgt" x="830" y="340" width="78" height="270" rx="6" fill="none" stroke="#e9c46a" stroke-width="5"/>`;
+  // dice
+  if (dice.length) {
+    const ds = dice.length === 1 ? dice : (dice[0] === dice[1] && phase !== 'opening' && diceLeft.length ? [dice[0], dice[0], dice[0], dice[0]] : dice);
+    const used = phase === 'move' ? (ds.length === 4 ? 4 - diceLeft.length : null) : null;
+    let leftCopy = diceLeft.slice();
+    ds.forEach((v, k) => {
+      let faded = false;
+      if (phase === 'move') {
+        if (ds.length === 4) faded = k < used;
+        else { const j = leftCopy.indexOf(v); if (j >= 0) leftCopy.splice(j, 1); else faded = true; }
+      }
+      const size = ds.length === 4 ? 40 : 48;
+      const x = 620 + (k - (ds.length - 1) / 2) * (size + 12);
+      s += die(x, MID, v, size, faded, false);
+    });
+  }
+  if (aiDice.length) {
+    const ds = aiDice.length === 2 && aiDice[0] === aiDice[1] && phase === 'ai' ? [aiDice[0], aiDice[0], aiDice[0], aiDice[0]] : aiDice;
+    let leftCopy = aiDiceLeft.slice();
+    ds.forEach((v, k) => {
+      let faded = false;
+      if (phase === 'ai' && aiDiceLeft.length < (ds.length === 4 ? 4 : 2)) {
+        if (ds.length === 4) faded = k < 4 - aiDiceLeft.length;
+        else { const j = leftCopy.indexOf(v); if (j >= 0) leftCopy.splice(j, 1); else faded = true; }
+      }
+      const size = ds.length === 4 ? 40 : 48;
+      const x = 200 + (k - (ds.length - 1) / 2) * (size + 12);
+      s += die(x, MID, v, size, faded, true);
+    });
+  }
+  // arrows: the computer's last move (grey), the coach's suggestion (gold)
+  if (lastAi.length && (phase === 'roll' || phase === 'rolling' || phase === 'move' || phase === 'ai')) {
+    for (const m of lastAi) s += arrow(m[0], m[1], 'them', 'grey', false);
+  }
+  if (coachOn && arrowsOn && phase === 'move' && coachState && coachState.next && coachState.next.length) {
+    coachState.next.forEach((m, k) => { s += arrow(m[0], m[1], 'me', 'gold', true, coachState.next.length > 1 ? k + 1 : ''); });
+  }
+  // click targets
+  for (let i = 1; i <= 24; i++) {
+    const x = pointX(i) - W / 2;
+    s += `<rect data-pt="${i}" x="${x}" y="${isTop(i) ? TOP : BOT - PH}" width="${W}" height="${PH}" fill="transparent"/>`;
+  }
+  s += `<rect data-pt="25" x="380" y="${TOP}" width="60" height="${MID - TOP}" fill="transparent"/>`;
+  s += `<rect data-pt="0" x="818" y="330" width="102" height="300" fill="transparent"/>`;
+  svg.innerHTML = s;
+
+  // controls and text
+  $('status').textContent = statusText;
+  $('status').className = 'status' + (statusCls ? ' ' + statusCls : '');
+  $('rollBtn').disabled = phase !== 'roll';
+  $('undoBtn').disabled = phase !== 'move' || !history.length;
+  $('doneBtn').disabled = !moveComplete() || (!turnMax);
+  $('newBtn').disabled = phase === 'ai' || phase === 'opening' || phase === 'rolling';
+  $('newBtn').classList.toggle('primary', phase === 'idle' || phase === 'over');
+  const [mine, theirs] = BG.pips(pos);
+  $('pips').innerHTML = phase === 'idle' ? '' : `Pip count (how far each side still has to go): <b>you ${mine}</b> · computer ${theirs}. Lower is better.`;
+  $('score').innerHTML = [['Won', stats.won], ['Lost', stats.lost], ['Gammons', stats.gammons], ['Net', (stats.net >= 0 ? '+' : '−') + money(Math.abs(stats.net))]]
+    .map(([k, v]) => `<span class="pill">${k}<b>${v}</b></span>`).join('');
+  $('levelT').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === level));
+  $('stakeT').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === stake));
+  $('coachOn').classList.toggle('on', coachOn); $('coachOff').classList.toggle('on', !coachOn);
+  $('arrOn').classList.toggle('on', arrowsOn); $('arrOff').classList.toggle('on', !arrowsOn);
+}
+
+/* ---------- Input ---------- */
+$('board').addEventListener('click', e => {
+  const el = e.target.closest('[data-pt]');
+  if (!el || phase !== 'move') return;
+  const pt = +el.dataset.pt;
+  if (selected !== null && targets.has(pt)) { doMoves(targets.get(pt)); return; }
+  if (pt !== 0 && pos[pt] > 0) {
+    if (selected === pt) { selected = null; targets = new Map(); render(); return; }
+    const t = targetsFrom(pt);
+    if (t.size) { selected = pt; targets = t; }
+    else {
+      selected = null; targets = new Map();
+      if (pos[25] && pt !== 25) setStatus('You have a checker on the bar: bring it in first.', 'lose');
+      else setStatus(`That checker can't move with ${diceLeft.join(' and ')}.`);
+    }
+    render();
+    return;
+  }
+  selected = null; targets = new Map();
+  render();
+});
+$('rollBtn').onclick = rollHuman;
+$('undoBtn').onclick = undo;
+$('doneBtn').onclick = endHumanTurn;
+$('newBtn').onclick = newGame;
+LEVELS.forEach(([v, n]) => {
+  const b = document.createElement('button');
+  b.textContent = n; b.dataset.v = v;
+  b.onclick = () => { level = v; save(); render(); };
+  $('levelT').appendChild(b);
+});
+STAKES.forEach(v => {
+  const b = document.createElement('button');
+  b.textContent = v ? money(v) : 'Free'; b.dataset.v = v;
+  b.onclick = () => { stake = v; save(); render(); };
+  $('stakeT').appendChild(b);
+});
+$('coachOn').onclick = () => { coachOn = true; save(); updateCoach(); render(); };
+$('coachOff').onclick = () => { coachOn = false; save(); updateCoach(); render(); };
+$('arrOn').onclick = () => { arrowsOn = true; save(); render(); };
+$('arrOff').onclick = () => { arrowsOn = false; save(); render(); };
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ' && phase === 'roll') { e.preventDefault(); rollHuman(); }
+  else if (k === 'enter' && phase === 'move') { e.preventDefault(); endHumanTurn(); }
+  else if ((k === 'u' || k === 'backspace') && phase === 'move') { e.preventDefault(); undo(); }
+  else if (k === 'escape') { selected = null; targets = new Map(); render(); }
+});
+window.addEventListener('beforeunload', e => {
+  if (gameStake && (phase === 'move' || phase === 'roll' || phase === 'ai')) { e.preventDefault(); e.returnValue = ''; }
+});
+
+renderCoach();
+render();
+</script>
+</body>
+</html>

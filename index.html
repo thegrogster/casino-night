@@ -6,7 +6,7 @@
 <title>Casino Night</title>
 <link rel="stylesheet" href="style.css">
 <style>
-  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-bottom: 18px; }
   .tile {
     display: flex; flex-direction: column; text-decoration: none; color: #fff; margin: 0;
     transition: transform .15s, border-color .15s;
@@ -34,7 +34,8 @@
   .fan .chipstack .chip:first-child { margin-top: 0; }
   .bankrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .bankrow .big { font-family: Georgia, serif; font-size: 40px; font-weight: 700; color: var(--gold); }
-  @media (max-width: 760px) { .tiles { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .tiles { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -60,6 +61,18 @@
       <p>No-limit against one to five computer players, each with their own style. Shows your odds as you play.</p>
       <span class="go">Join the table →</span>
     </a>
+    <a class="panel tile" href="backgammon.html">
+      <div class="art"><svg viewBox="0 0 150 100" width="150" height="100" aria-hidden="true">
+        <rect x="0" y="0" width="150" height="100" rx="8" fill="#6b4226"/><rect x="6" y="6" width="64" height="88" fill="#2a7550"/><rect x="80" y="6" width="64" height="88" fill="#2a7550"/>
+        <g id="tri"><polygon points="6,6 16.6,6 11.3,44" fill="#9b1c22"/><polygon points="16.6,6 27.3,6 22,44" fill="#d8c59a"/><polygon points="27.3,6 38,6 32.6,44" fill="#9b1c22"/><polygon points="38,6 48.6,6 43.3,44" fill="#d8c59a"/><polygon points="48.6,6 59.3,6 54,44" fill="#9b1c22"/><polygon points="59.3,6 70,6 64.6,44" fill="#d8c59a"/></g>
+        <use href="#tri" x="74"/><use href="#tri" transform="rotate(180 75 50)"/><use href="#tri" transform="rotate(180 75 50) translate(74 0)"/>
+        <circle cx="11.3" cy="88" r="5" fill="#f6f1e4"/><circle cx="11.3" cy="78" r="5" fill="#f6f1e4"/><circle cx="54" cy="12" r="5" fill="#26262b"/><circle cx="54" cy="22" r="5" fill="#26262b"/><circle cx="85.3" cy="12" r="5" fill="#f6f1e4"/><circle cx="138.6" cy="88" r="5" fill="#26262b"/>
+        <rect x="96" y="44" width="12" height="12" rx="2" fill="#fbf7ee"/><rect x="112" y="44" width="12" height="12" rx="2" fill="#fbf7ee"/><circle cx="102" cy="50" r="1.6" fill="#1d1d1f"/><circle cx="115" cy="47" r="1.6" fill="#1d1d1f"/><circle cx="121" cy="53" r="1.6" fill="#1d1d1f"/>
+      </svg></div>
+      <h3>Backgammon</h3>
+      <p>Play the computer on easy, medium or hard. The coach explains the best move every turn and rates yours.</p>
+      <span class="go">Roll the dice →</span>
+    </a>
   </div>
 
   <section class="panel">
@@ -76,7 +89,7 @@
 
 <script src="common.js"></script>
 <script>
-mountHeader('index.html', 'Casino <span>Night</span>', 'Roulette, blackjack and hold\'em for fun. No real money, ever.');
+mountHeader('index.html', 'Casino <span>Night</span>', 'Roulette, blackjack, hold\'em and backgammon for fun. No real money, ever.');
 Bank.subscribe(v => { $('bigBank').textContent = money(v); });
 $('resetBank').onclick = () => {
   if (confirm('Reset your play-money bankroll to $1,000?')) Bank.set(Bank.START);
