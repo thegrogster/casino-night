@@ -114,7 +114,6 @@ const GAMES = [
   ['roulette.html', 'Roulette'],
   ['blackjack.html', 'Blackjack'],
   ['holdem.html', "Texas Hold'em"],
-  ['backgammon.html', 'Backgammon'],
 ];
 
 function mountHeader(page, titleHtml, sub) {
