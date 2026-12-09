@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casino Night</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 18px; }
+  .tile {
+    display: flex; flex-direction: column; text-decoration: none; color: #fff; margin: 0;
+    transition: transform .15s, border-color .15s;
+  }
+  .tile:hover { transform: translateY(-3px); border-color: rgba(233,196,106,.5); }
+  .art { height: 140px; display: grid; place-items: center; margin-bottom: 14px; border-radius: 12px; background: rgba(0,0,0,.15); }
+  .tile h3 { font-family: Georgia, serif; font-size: 22px; margin: 0 0 6px; }
+  .tile p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 14px; flex: 1; }
+  .tile .go { color: var(--gold); font-weight: 700; font-size: 14px; }
+  .mini-wheel {
+    width: 112px; height: 112px; border-radius: 50%; position: relative;
+    box-shadow: 0 0 0 8px #6b4226, 0 0 0 10px #8a5a35, 0 6px 16px rgba(0,0,0,.4);
+  }
+  .mini-wheel::after {
+    content: ''; position: absolute; inset: 26px; border-radius: 50%;
+    background: radial-gradient(circle, #e9c46a 0 14%, #8a5a35 16% 100%);
+    box-shadow: 0 0 0 2px #e9c46a;
+  }
+  .mini-wheel .ball { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fff; top: 9px; left: 64px; z-index: 1; box-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .fan { display: flex; align-items: flex-end; }
+  .fan .card:nth-child(1) { transform: rotate(-8deg); }
+  .fan .card:nth-child(2) { transform: rotate(6deg) translateY(-4px); margin-left: -30px; }
+  .fan .chipstack { display: grid; margin-left: 12px; }
+  .fan .chipstack .chip { margin-top: -40px; }
+  .fan .chipstack .chip:first-child { margin-top: 0; }
+  .bankrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .bankrow .big { font-family: Georgia, serif; font-size: 40px; font-weight: 700; color: var(--gold); }
+  @media (max-width: 760px) { .tiles { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="top"></div>
+
+  <div class="tiles">
+    <a class="panel tile" href="roulette.html">
+      <div class="art"><div class="mini-wheel" id="miniWheel"><div class="ball"></div></div></div>
+      <h3>Roulette</h3>
+      <p>European or American wheel. Straight-ups, splits, corners, streets, dozens and all the outside bets.</p>
+      <span class="go">Take a spin →</span>
+    </a>
+    <a class="panel tile" href="blackjack.html">
+      <div class="art"><div class="fan" id="bjArt"></div></div>
+      <h3>Blackjack</h3>
+      <p>Six-deck shoe, 3:2 blackjack, double and split. Optional basic-strategy hints and a Hi-Lo card counter.</p>
+      <span class="go">Sit down →</span>
+    </a>
+    <a class="panel tile" href="holdem.html">
+      <div class="art"><div class="fan" id="pokerArt"></div></div>
+      <h3>Texas Hold'em</h3>
+      <p>No-limit against one to five computer players, each with their own style. Shows your odds as you play.</p>
+      <span class="go">Join the table →</span>
+    </a>
+  </div>
+
+  <section class="panel">
+    <h2>Bankroll</h2>
+    <div class="bankrow">
+      <div class="big" id="bigBank">$0</div>
+      <div class="sub" style="flex:1;min-width:220px">Play money only, shared by every game and saved in this browser. Nothing here costs or pays real money.</div>
+      <button id="resetBank">Reset to $1,000</button>
+    </div>
+  </section>
+
+  <div class="hint">Every game is plain HTML and JavaScript and runs offline. Also on this site: <a href="https://thegrogster.github.io/cribbage-counter/">Cribbage Counter</a>.</div>
+</div>
+
+<script src="common.js"></script>
+<script>
+mountHeader('index.html', 'Casino <span>Night</span>', 'Roulette, blackjack and hold\'em for fun. No real money, ever.');
+Bank.subscribe(v => { $('bigBank').textContent = money(v); });
+$('resetBank').onclick = () => {
+  if (confirm('Reset your play-money bankroll to $1,000?')) Bank.set(Bank.START);
+};
+
+// Lobby art
+const wheel = $('miniWheel');
+const stops = [];
+for (let i = 0; i < 37; i++) {
+  const c = i === 0 ? '#1f7a4d' : (i % 2 ? '#c0262d' : '#1d1d1f');
+  stops.push(`${c} ${i * 360 / 37}deg ${(i + 1) * 360 / 37}deg`);
+}
+wheel.style.background = `conic-gradient(${stops.join(',')})`;
+
+const bj = $('bjArt');
+bj.append(cardEl({ rank: 1, suit: 0 }), cardEl({ rank: 13, suit: 1 }));
+const pk = $('pokerArt');
+pk.append(cardEl({ rank: 12, suit: 2 }), cardEl({ rank: 12, suit: 3 }));
+const stack = document.createElement('div');
+stack.className = 'chipstack';
+[500, 100, 25, 5].forEach(d => stack.appendChild(chipEl(d)));
+pk.appendChild(stack);
+</script>
+</body>
+</html>

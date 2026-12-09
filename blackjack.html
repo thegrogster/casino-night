@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blackjack · Casino Night</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .area { min-height: 150px; }
+  .row-head { display: flex; align-items: baseline; gap: 10px; }
+  .tot { font-family: Georgia, serif; font-size: 18px; font-weight: 700; color: var(--gold); letter-spacing: 0; text-transform: none; }
+  .hand { display: flex; min-height: 110px; }
+  .hand > * + * { margin-left: -34px; }
+  .hands { display: flex; gap: 18px; flex-wrap: wrap; }
+  .phand { padding: 12px; border-radius: 14px; background: rgba(0,0,0,.12); border: 2px solid transparent; transition: border-color .2s; }
+  .phand.active { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(233,196,106,.2); }
+  .phand.over { opacity: .8; }
+  .info { display: flex; align-items: center; gap: 10px; margin-top: 10px; min-height: 30px; }
+  .info .val { font-family: Georgia, serif; font-size: 18px; font-weight: 700; }
+  .badge { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.14); }
+  .badge.win { background: var(--gold); color: #3a2a06; }
+  .badge.lose { background: rgba(192,38,45,.85); }
+  .bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .betbox { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  .betbox b { font-family: Georgia, serif; font-size: 26px; color: var(--gold); }
+  .bar .controls { margin-left: auto; }
+  .advice { color: var(--muted); font-size: 14px; }
+  .advice b { color: var(--gold); }
+  .meter { height: 8px; border-radius: 999px; background: rgba(0,0,0,.3); overflow: hidden; margin: 8px 0 12px; }
+  .meter div { height: 100%; background: var(--gold); transition: width .3s; }
+  .countbox { display: flex; gap: 18px; margin-top: 12px; }
+  .countbox div { text-align: center; }
+  .countbox .n { font-family: Georgia, serif; font-size: 30px; font-weight: 700; color: var(--gold); line-height: 1; }
+  .countbox .l { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin-top: 4px; }
+  .opts { display: flex; gap: 10px; flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .hand > * + * { margin-left: -26px; }
+    .hand { min-height: 80px; }
+    .bar .controls { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="top"></div>
+
+  <section class="panel">
+    <div class="area">
+      <div class="row-head"><div class="group-label">Dealer</div><div class="tot" id="dTot"></div></div>
+      <div class="hand" id="dealer"></div>
+    </div>
+    <div class="msg" id="msg">Place your bet</div>
+    <div class="area">
+      <div class="group-label">You</div>
+      <div class="hands" id="hands"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="bar" id="betBar">
+      <div class="rack" id="rack"></div>
+      <div class="betbox">Bet <b id="betAmt">$0</b></div>
+      <div class="controls">
+        <button id="clearBet">Clear</button>
+        <button id="dblBet">×2</button>
+        <button id="dealBtn" class="primary">Deal<kbd>Enter</kbd></button>
+      </div>
+    </div>
+    <div class="bar" id="actBar" hidden>
+      <div class="controls" style="margin-left:0">
+        <button id="hitBtn">Hit<kbd>H</kbd></button>
+        <button id="standBtn">Stand<kbd>S</kbd></button>
+        <button id="doubleBtn">Double<kbd>D</kbd></button>
+        <button id="splitBtn">Split<kbd>P</kbd></button>
+      </div>
+      <div class="advice" id="advice"></div>
+    </div>
+    <div class="hint">Six decks · Dealer stands on soft 17 · Blackjack pays 3:2 · Double on any two cards, also after a split · Split up to four hands (split aces get one card each) · No insurance or surrender.</div>
+  </section>
+
+  <section class="two">
+    <div class="panel">
+      <h2>Table</h2>
+      <div class="opts">
+        <div class="toggle" role="group" aria-label="Strategy hints">
+          <button id="hintOn">Hints on</button><button id="hintOff">Off</button>
+        </div>
+        <div class="toggle" role="group" aria-label="Card count">
+          <button id="countOn">Count on</button><button id="countOff">Off</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:14px">Shoe <span id="shoeTxt"></span></div>
+      <div class="meter"><div id="shoeBar"></div></div>
+      <div id="countWrap" hidden>
+        <div class="countbox">
+          <div><div class="n" id="rc">0</div><div class="l">Running count</div></div>
+          <div><div class="n" id="tc">0</div><div class="l">True count</div></div>
+        </div>
+        <div class="hint">Hi-Lo: 2–6 count +1, 7–9 count 0, tens and aces count −1. True count is the running count divided by decks left. The higher it is, the better for you.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>This session</h2>
+      <div class="pills" id="stats"></div>
+    </div>
+  </section>
+</div>
+
+<script src="common.js"></script>
+<script>
+mountHeader('blackjack.html', 'Black<span>jack</span>', 'Beat the dealer without going over 21.');
+
+const DECKS = 6;
+const D = 380;                       // deal delay (ms)
+let shoe = [], count = 0;
+let phase = 'bet';                   // bet | busy | play
+let bet = 0, lastBet = 0;
+let dealer = [], holeHidden = true, hands = [], cur = 0;
+let showHints = true, showCount = false;
+const stats = { hands: 0, won: 0, lost: 0, pushed: 0, blackjacks: 0, net: 0 };
+
+try {
+  showHints = localStorage.getItem('casinoNight.bjHints') !== '0';
+  showCount = localStorage.getItem('casinoNight.bjCount') === '1';
+} catch (e) {}
+
+/* ---------- Shoe and counting ---------- */
+function freshShoe() { shoe = newDeck(DECKS); count = 0; }
+const hiLo = c => (c.rank >= 2 && c.rank <= 6) ? 1 : (c.rank >= 7 && c.rank <= 9) ? 0 : -1;
+function draw(faceDown) {
+  if (!shoe.length) freshShoe();
+  const c = shoe.pop();
+  c.fresh = true;
+  if (!faceDown) count += hiLo(c);
+  return c;
+}
+function reveal() {
+  if (!holeHidden) return;
+  holeHidden = false;
+  count += hiLo(dealer[1]);
+  dealer[1].fresh = true;
+}
+
+/* ---------- Hand math ---------- */
+function handValue(cards) {
+  let total = 0, aces = 0;
+  for (const c of cards) {
+    if (c.rank === 1) { total += 11; aces++; } else total += Math.min(c.rank, 10);
+  }
+  while (total > 21 && aces) { total -= 10; aces--; }
+  return { total, soft: aces > 0 };
+}
+const isBJ = cards => cards.length === 2 && handValue(cards).total === 21;
+const val10 = c => Math.min(c.rank, 10);
+const isSplitAces = h => h.split && h.cards[0].rank === 1;
+const canDouble = h => h.cards.length === 2 && Bank.get() >= h.bet && !isSplitAces(h);
+const canSplit = h => h.cards.length === 2 && val10(h.cards[0]) === val10(h.cards[1])
+  && hands.length < 4 && Bank.get() >= h.bet && !isSplitAces(h);
+function valText(cards) {
+  const { total, soft } = handValue(cards);
+  return soft && total < 21 ? `${total - 10} / ${total}` : String(total);
+}
+
+/* Basic strategy: 6 decks, dealer stands on soft 17, double after split */
+function advise(h) {
+  const u = dealer[0].rank === 1 ? 11 : val10(dealer[0]);
+  const { total, soft } = handValue(h.cards);
+  const cd = canDouble(h);
+  if (canSplit(h)) {
+    const p = h.cards[0].rank === 1 ? 11 : val10(h.cards[0]);
+    if (p === 11 || p === 8) return 'Split';
+    if (p === 9 && ![7, 10, 11].includes(u)) return 'Split';
+    if ((p === 7 || p === 2 || p === 3) && u <= 7) return 'Split';
+    if (p === 6 && u <= 6) return 'Split';
+    if (p === 4 && (u === 5 || u === 6)) return 'Split';
+  }
+  if (soft) {
+    if (total >= 19) return 'Stand';
+    if (total === 18) return (u >= 3 && u <= 6) ? (cd ? 'Double' : 'Stand') : (u <= 8 ? 'Stand' : 'Hit');
+    if (total === 17) return (u >= 3 && u <= 6 && cd) ? 'Double' : 'Hit';
+    if (total >= 15) return (u >= 4 && u <= 6 && cd) ? 'Double' : 'Hit';
+    if (total >= 13) return (u >= 5 && u <= 6 && cd) ? 'Double' : 'Hit';
+    return 'Hit';
+  }
+  if (total >= 17) return 'Stand';
+  if (total >= 13) return u <= 6 ? 'Stand' : 'Hit';
+  if (total === 12) return (u >= 4 && u <= 6) ? 'Stand' : 'Hit';
+  if (total === 11) return (u <= 10 && cd) ? 'Double' : 'Hit';
+  if (total === 10) return (u <= 9 && cd) ? 'Double' : 'Hit';
+  if (total === 9) return (u >= 3 && u <= 6 && cd) ? 'Double' : 'Hit';
+  return 'Hit';
+}
+
+/* ---------- Round flow ---------- */
+function setMsg(text, cls) { const m = $('msg'); m.textContent = text; m.className = 'msg' + (cls ? ' ' + cls : ''); }
+
+async function deal() {
+  if (phase !== 'bet') return;
+  if (bet <= 0) { setMsg('Click a chip to place a bet'); return; }
+  if (bet > Bank.get()) { setMsg('Not enough in your bankroll for that bet', 'lose'); return; }
+  phase = 'busy';
+  if (shoe.length < DECKS * 52 * 0.25) {
+    freshShoe();
+    setMsg('Shuffling a fresh shoe…');
+    render();
+    await sleep(900);
+  }
+  Bank.add(-bet);
+  lastBet = bet;
+  stats.hands++;
+  hands = [{ cards: [], bet, split: false, done: false, result: null }];
+  cur = 0; dealer = []; holeHidden = true;
+  setMsg('');
+  render();
+  hands[0].cards.push(draw()); render(); await sleep(D);
+  dealer.push(draw());         render(); await sleep(D);
+  hands[0].cards.push(draw()); render(); await sleep(D);
+  dealer.push(draw(true));     render(); await sleep(D);
+
+  if (isBJ(dealer) || isBJ(hands[0].cards)) {
+    hands[0].done = true;
+    reveal(); render();
+    await sleep(D);
+    return settle();
+  }
+  phase = 'play';
+  render();
+}
+
+async function act(kind) {
+  if (phase !== 'play') return;
+  const h = hands[cur];
+  if (kind === 'hit') {
+    phase = 'busy';
+    h.cards.push(draw());
+    if (handValue(h.cards).total >= 21) { h.done = true; return advance(); }
+    phase = 'play';
+    render();
+  } else if (kind === 'stand') {
+    phase = 'busy';
+    h.done = true;
+    return advance();
+  } else if (kind === 'double') {
+    if (!canDouble(h)) return;
+    phase = 'busy';
+    Bank.add(-h.bet);
+    h.bet *= 2;
+    h.cards.push(draw());
+    h.done = true;
+    return advance();
+  } else if (kind === 'split') {
+    if (!canSplit(h)) return;
+    phase = 'busy';
+    Bank.add(-h.bet);
+    const second = h.cards.pop();
+    h.split = true;
+    hands.splice(cur + 1, 0, { cards: [second], bet: h.bet, split: true, done: false, result: null });
+    render();
+    await sleep(D);
+    h.cards.push(draw());
+    if (isSplitAces(h) || handValue(h.cards).total === 21) { h.done = true; return advance(); }
+    phase = 'play';
+    render();
+  }
+}
+
+async function advance() {
+  render();
+  await sleep(D / 2);
+  cur++;
+  while (cur < hands.length) {
+    const h = hands[cur];
+    render();
+    if (h.cards.length === 1) { await sleep(D); h.cards.push(draw()); render(); }
+    if (isSplitAces(h) || handValue(h.cards).total === 21) { h.done = true; cur++; continue; }
+    break;
+  }
+  if (cur >= hands.length) return dealerTurn();
+  phase = 'play';
+  render();
+}
+
+async function dealerTurn() {
+  phase = 'busy';
+  render();
+  await sleep(D);
+  reveal(); render();
+  await sleep(D * 1.5);
+  if (hands.some(h => handValue(h.cards).total <= 21)) {
+    while (handValue(dealer).total < 17) {
+      dealer.push(draw()); render();
+      await sleep(D * 1.5);
+    }
+  }
+  settle();
+}
+
+function settle() {
+  const d = handValue(dealer).total, dBJ = isBJ(dealer);
+  let staked = 0, back = 0;
+  for (const h of hands) {
+    const v = handValue(h.cards).total;
+    const pBJ = !h.split && isBJ(h.cards);
+    let pay = 0, res, cls;
+    if (v > 21)                { res = 'Bust'; cls = 'lose'; }
+    else if (pBJ && !dBJ)      { res = 'Blackjack!'; cls = 'win'; pay = Math.floor(h.bet * 2.5); stats.blackjacks++; }
+    else if (dBJ && !pBJ)      { res = 'Dealer blackjack'; cls = 'lose'; }
+    else if (pBJ && dBJ)       { res = 'Push'; pay = h.bet; }
+    else if (d > 21 || v > d)  { res = 'Win'; cls = 'win'; pay = h.bet * 2; }
+    else if (v === d)          { res = 'Push'; pay = h.bet; }
+    else                       { res = 'Lose'; cls = 'lose'; }
+    h.result = res; h.cls = cls;
+    if (cls === 'win') stats.won++; else if (cls === 'lose') stats.lost++; else stats.pushed++;
+    staked += h.bet; back += pay;
+  }
+  if (back) Bank.add(back);
+  const net = back - staked;
+  stats.net += net;
+  if (net > 0) setMsg(`You win ${money(net)}`, 'win');
+  else if (net < 0) setMsg(d > 21 && hands.length > 1 ? `Dealer busts, but you lose ${money(-net)} overall` : `Dealer wins · you lose ${money(-net)}`, 'lose');
+  else setMsg('Push · your bet comes back');
+  phase = 'bet';
+  bet = Math.min(lastBet, Bank.get());
+  cur = -1;
+  render();
+}
+
+/* ---------- Betting ---------- */
+function addChip(d) {
+  if (phase !== 'bet') return;
+  if (bet + d > Bank.get()) { setMsg('Not enough in your bankroll', 'lose'); return; }
+  bet += d;
+  render();
+}
+
+/* ---------- Rendering ---------- */
+function render() {
+  // Dealer
+  const dEl = $('dealer');
+  dEl.innerHTML = '';
+  if (!dealer.length) dEl.append(slotEl(), slotEl());
+  dealer.forEach((c, i) => dEl.appendChild(cardEl(c, { down: i === 1 && holeHidden })));
+  $('dTot').textContent = !dealer.length ? '' : holeHidden ? valText([dealer[0]]) : valText(dealer);
+
+  // Player hands
+  const hs = $('hands');
+  hs.innerHTML = '';
+  if (!hands.length) {
+    const ph = document.createElement('div');
+    ph.className = 'phand';
+    const hand = document.createElement('div');
+    hand.className = 'hand';
+    hand.append(slotEl(), slotEl());
+    ph.appendChild(hand);
+    hs.appendChild(ph);
+  }
+  hands.forEach((h, i) => {
+    const ph = document.createElement('div');
+    ph.className = 'phand' + (i === cur && phase !== 'bet' && hands.length > 1 ? ' active' : '') + (h.done && i !== cur ? ' over' : '');
+    const hand = document.createElement('div');
+    hand.className = 'hand';
+    h.cards.forEach(c => hand.appendChild(cardEl(c)));
+    const info = document.createElement('div');
+    info.className = 'info';
+    info.appendChild(chipEl(h.bet, true));
+    const v = document.createElement('span');
+    v.className = 'val';
+    v.textContent = h.cards.length ? valText(h.cards) : '';
+    info.appendChild(v);
+    if (h.result) {
+      const b = document.createElement('span');
+      b.className = 'badge' + (h.cls ? ' ' + h.cls : '');
+      b.textContent = h.result;
+      info.appendChild(b);
+    } else if (handValue(h.cards).total > 21) {
+      const b = document.createElement('span');
+      b.className = 'badge lose';
+      b.textContent = 'Bust';
+      info.appendChild(b);
+    }
+    ph.append(hand, info);
+    hs.appendChild(ph);
+  });
+
+  // Bars
+  const betting = phase === 'bet';
+  $('betBar').hidden = !betting;
+  $('actBar').hidden = betting;
+  $('betAmt').textContent = money(bet);
+  rack.refresh(Bank.get() - bet);
+  $('dealBtn').disabled = bet <= 0;
+  $('clearBet').disabled = bet <= 0;
+  $('dblBet').disabled = bet <= 0 || bet * 2 > Bank.get();
+
+  const h = phase === 'play' ? hands[cur] : null;
+  $('hitBtn').disabled = !h;
+  $('standBtn').disabled = !h;
+  $('doubleBtn').disabled = !h || !canDouble(h);
+  $('splitBtn').disabled = !h || !canSplit(h);
+  const tip = h && showHints ? advise(h) : '';
+  for (const [id, name] of [['hitBtn', 'Hit'], ['standBtn', 'Stand'], ['doubleBtn', 'Double'], ['splitBtn', 'Split']])
+    $(id).classList.toggle('suggest', tip === name);
+  $('advice').innerHTML = tip ? `Basic strategy says <b>${tip}</b>` : '';
+
+  // Shoe and count
+  const left = shoe.length, decksLeft = Math.max(left / 52, 0.5);
+  $('shoeTxt').textContent = `· ${left} cards left of ${DECKS * 52}`;
+  $('shoeBar').style.width = (left / (DECKS * 52) * 100) + '%';
+  $('countWrap').hidden = !showCount;
+  $('rc').textContent = (count > 0 ? '+' : '') + count;
+  const tc = count / decksLeft;
+  $('tc').textContent = (tc > 0 ? '+' : '') + tc.toFixed(1);
+  $('hintOn').classList.toggle('on', showHints);
+  $('hintOff').classList.toggle('on', !showHints);
+  $('countOn').classList.toggle('on', showCount);
+  $('countOff').classList.toggle('on', !showCount);
+
+  // Stats
+  $('stats').innerHTML = [
+    ['Hands', stats.hands], ['Won', stats.won], ['Lost', stats.lost], ['Pushed', stats.pushed],
+    ['Blackjacks', stats.blackjacks], ['Net', (stats.net >= 0 ? '+' : '−') + money(Math.abs(stats.net))],
+  ].map(([k, v]) => `<span class="pill">${k}<b>${v}</b></span>`).join('');
+}
+
+/* ---------- Wiring ---------- */
+const rack = chipRack($('rack'), [1, 5, 25, 100, 500], addChip);
+$('clearBet').onclick = () => { if (phase === 'bet') { bet = 0; render(); } };
+$('dblBet').onclick = () => { if (phase === 'bet' && bet * 2 <= Bank.get()) { bet *= 2; render(); } };
+$('dealBtn').onclick = deal;
+$('hitBtn').onclick = () => act('hit');
+$('standBtn').onclick = () => act('stand');
+$('doubleBtn').onclick = () => act('double');
+$('splitBtn').onclick = () => act('split');
+function setOpt(k, v) { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} }
+$('hintOn').onclick = () => { showHints = true; setOpt('casinoNight.bjHints', 1); render(); };
+$('hintOff').onclick = () => { showHints = false; setOpt('casinoNight.bjHints', 0); render(); };
+$('countOn').onclick = () => { showCount = true; setOpt('casinoNight.bjCount', 1); render(); };
+$('countOff').onclick = () => { showCount = false; setOpt('casinoNight.bjCount', 0); render(); };
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (phase === 'bet' && (k === 'enter' || k === ' ')) { e.preventDefault(); deal(); }
+  else if (phase === 'play') {
+    const map = { h: 'hit', s: 'stand', d: 'double', p: 'split' };
+    if (map[k]) { e.preventDefault(); act(map[k]); }
+  }
+});
+Bank.subscribe(() => { if (phase === 'bet' && $('betAmt')) render(); });
+
+freshShoe();
+render();
+</script>
+</body>
+</html>

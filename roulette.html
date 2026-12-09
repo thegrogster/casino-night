@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roulette · Casino Night</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .stage { display: grid; grid-template-columns: 320px 1fr; gap: 24px; align-items: center; }
+  #wheel { width: 320px; height: 320px; display: block; }
+  .result { display: flex; align-items: center; gap: 18px; }
+  .disc {
+    width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    font-family: Georgia, serif; font-size: 40px; font-weight: 700; background: rgba(0,0,0,.25);
+    border: 3px solid rgba(255,255,255,.25); box-shadow: 0 4px 12px rgba(0,0,0,.3);
+  }
+  .disc.red { background: var(--red); border-color: rgba(255,255,255,.5); }
+  .disc.black { background: #1d1d1f; border-color: rgba(255,255,255,.5); }
+  .disc.green { background: #1f7a4d; border-color: rgba(255,255,255,.5); }
+  .rtext .big { font-family: Georgia, serif; font-size: 24px; font-weight: 700; }
+  .rtext .msg { text-align: left; margin: 4px 0 0; font-size: 18px; min-height: 24px; }
+  .history { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 16px; }
+  .history span {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 12px; font-weight: 700; border: 1px solid rgba(255,255,255,.3);
+  }
+  .history .red { background: var(--red); }
+  .history .black { background: #1d1d1f; }
+  .history .green { background: #1f7a4d; }
+  .history span:first-child { box-shadow: 0 0 0 2px var(--gold); }
+  .totals { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+  /* Betting layout */
+  .scroller { overflow-x: auto; padding: 6px 2px 10px; }
+  .layout { position: relative; margin: 0 auto; user-select: none; }
+  .cell {
+    position: absolute; display: grid; place-items: center; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.55); color: #fff;
+    font-family: Georgia, serif; font-weight: 700; font-size: calc(var(--u) * .31); transition: background .12s, box-shadow .12s;
+  }
+  .cell.num.red { background: rgba(192,38,45,.92); }
+  .cell.num.black { background: rgba(29,29,31,.92); }
+  .cell.num.green { background: rgba(31,122,77,.95); }
+  .cell.out { font-family: "Segoe UI", system-ui, sans-serif; font-size: calc(var(--u) * .23); text-align: center; line-height: 1.1; font-weight: 700; letter-spacing: .5px; background: rgba(0,0,0,.12); }
+  .cell.out:hover, .cell.num:hover { box-shadow: inset 0 0 0 3px var(--gold); }
+  .cell.hl { box-shadow: inset 0 0 0 3px var(--gold); filter: brightness(1.25); }
+  .cell.win { animation: winPulse 1s ease-in-out 3; box-shadow: inset 0 0 0 4px var(--gold); }
+  @keyframes winPulse { 50% { filter: brightness(1.7); } }
+  .layout.vert .cell.out { writing-mode: vertical-rl; transform: rotate(180deg); }
+  .diamond { width: calc(var(--u) * .45); height: calc(var(--u) * .45); transform: rotate(45deg); border-radius: 3px; border: 1px solid rgba(255,255,255,.7); }
+  .hot { position: absolute; cursor: pointer; z-index: 2; border-radius: 4px; }
+  .hot:hover { background: rgba(233,196,106,.45); }
+  .betchip { position: absolute; transform: translate(-50%, -50%); z-index: 3; pointer-events: none; }
+  .betchip.won .chip { box-shadow: 0 0 0 3px var(--gold), 0 3px 6px rgba(0,0,0,.45); }
+  .bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
+  .bar .controls { margin-left: auto; }
+  .betbox { font-size: 14px; color: var(--muted); }
+  .betbox b { font-family: Georgia, serif; font-size: 22px; color: var(--gold); margin-left: 6px; }
+  .modes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 12px; }
+  .modes h2 { margin: 0; }
+  @media (max-width: 760px) {
+    .stage { grid-template-columns: 1fr; justify-items: center; }
+    .bar .controls { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="top"></div>
+
+  <section class="panel">
+    <div class="stage">
+      <canvas id="wheel" width="320" height="320" aria-label="Roulette wheel"></canvas>
+      <div>
+        <div class="result">
+          <div class="disc" id="disc">–</div>
+          <div class="rtext">
+            <div class="big" id="rName">Place your bets</div>
+            <div class="msg" id="msg"></div>
+          </div>
+        </div>
+        <div class="history" id="history"></div>
+        <div class="totals" id="totals"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="modes">
+      <h2>Table</h2>
+      <div class="toggle" role="group" aria-label="Wheel type">
+        <button id="mEu">European · single 0</button>
+        <button id="mUs">American · 0 and 00</button>
+      </div>
+    </div>
+    <div class="scroller"><div class="layout" id="layout"></div></div>
+    <div class="bar">
+      <div class="rack" id="rack"></div>
+      <div class="betbox">On the table<b id="betAmt">$0</b></div>
+      <div class="controls">
+        <button id="undoBtn">Undo</button>
+        <button id="clearBtn">Clear</button>
+        <button id="rebetBtn">Rebet</button>
+        <button id="spinBtn" class="primary">Spin<kbd>Space</kbd></button>
+      </div>
+    </div>
+    <div class="hint">Pick a chip, then click the table. Click a number for a straight-up bet, the line between two numbers for a split, a corner for four numbers, the bottom edge of a column for a street (three) or between two columns for a six-line. Right-click a bet to take it back. Winning bets stay on the table for the next spin.
+      Pays: straight 35:1 · split 17:1 · street 11:1 · corner 8:1 · six-line 5:1 · dozen/column 2:1 · red/black, odd/even, high/low 1:1.</div>
+  </section>
+</div>
+
+<script src="common.js"></script>
+<script>
+mountHeader('roulette.html', 'Rou<span>lette</span>', 'Place your chips, spin the wheel.');
+
+const RED = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+const WHEELS = {
+  eu: [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26],
+  us: [0,28,9,26,30,11,7,20,32,17,5,22,34,15,3,24,36,13,1,37,27,10,25,29,12,8,19,31,18,6,21,33,16,4,23,35,14,2],
+};
+const DZ = 37;                                   // internal id for 00
+const lbl = n => n === DZ ? '00' : String(n);
+const colorOf = n => (n === 0 || n === DZ) ? 'green' : RED.has(n) ? 'red' : 'black';
+const pays = n => n === 5 ? 6 : Math.floor(36 / n) - 1;
+
+let mode = 'eu';
+try { if (localStorage.getItem('casinoNight.rouletteMode') === 'us') mode = 'us'; } catch (e) {}
+let chipVal = 5;
+let bets = {}, placed = [], lastBets = null, wonKeys = new Set();
+let spinning = false, history = [];
+let spots = [], spotMap = {}, numCells = {};
+let sessionNet = 0, spins = 0;
+
+/* ---------- Betting layout ---------- */
+let U = 56, R = 44, vertical = false;
+function sizeLayout() {
+  const w = $('layout').parentElement.clientWidth - 4;
+  vertical = w < 14 * 40;
+  U = Math.min(56, Math.floor(vertical ? w / 4.56 : w / 14));
+  R = Math.round(U * 0.78);
+}
+function buildSpots() {
+  const s = [];
+  const add = (key, nums, x, y, w, h, extra = {}) => s.push({ key, nums, x, y, w, h, ...extra });
+  const nx = c => U + c * U;
+  // Zero column
+  if (mode === 'eu') add('n0', [0], 0, 0, U, 3 * U, { cell: 'num', label: '0' });
+  else {
+    add('n37', [DZ], 0, 0, U, 1.5 * U, { cell: 'num', label: '00' });
+    add('n0', [0], 0, 1.5 * U, U, 1.5 * U, { cell: 'num', label: '0' });
+  }
+  // Numbers: column c, row r (row 0 is the top: 3, 6, 9 …)
+  for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) {
+    const n = 3 * c + 3 - r;
+    add('n' + n, [n], nx(c), r * U, U, U, { cell: 'num', label: String(n) });
+  }
+  // Columns (2 to 1)
+  for (let r = 0; r < 3; r++) {
+    const m = (3 - r) % 3;
+    const nums = []; for (let n = 1; n <= 36; n++) if (n % 3 === m) nums.push(n);
+    add('col' + r, nums, 13 * U, r * U, U, U, { cell: 'out', label: '2 to 1' });
+  }
+  // Dozens
+  const dz = ['1st 12', '2nd 12', '3rd 12'];
+  for (let d = 0; d < 3; d++) {
+    const nums = []; for (let n = d * 12 + 1; n <= d * 12 + 12; n++) nums.push(n);
+    add('doz' + d, nums, U + d * 4 * U, 3 * U, 4 * U, R, { cell: 'out', label: dz[d] });
+  }
+  // Even-money bets
+  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const evens = [
+    ['low', '1 to 18', range(1, 18)],
+    ['even', 'Even', range(1, 36).filter(n => n % 2 === 0)],
+    ['red', '', range(1, 36).filter(n => RED.has(n)), 'red'],
+    ['black', '', range(1, 36).filter(n => !RED.has(n)), 'black'],
+    ['odd', 'Odd', range(1, 36).filter(n => n % 2 === 1)],
+    ['high', '19 to 36', range(19, 36)],
+  ];
+  evens.forEach(([k, label, nums, dia], i) => add(k, nums, U + i * 2 * U, 3 * U + R, 2 * U, R, { cell: 'out', label, dia }));
+
+  // Inside hotspots on lines and corners
+  const hs = Math.round(U * 0.32), long = U * 0.62;
+  const hot = (key, nums, cx, cy, w, h) => add(key, nums, cx - w / 2, cy - h / 2, w, h, { hot: true, cx, cy });
+  for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) {
+    const n = 3 * c + 3 - r;
+    if (c < 11) hot(`sv${n}`, [n, n + 3], nx(c + 1), r * U + U / 2, hs, long);
+    if (r < 2) hot(`sh${n}`, [n - 1, n], nx(c) + U / 2, (r + 1) * U, long, hs);
+    if (r < 2 && c < 11) hot(`cr${n}`, [n - 1, n, n + 2, n + 3], nx(c + 1), (r + 1) * U, hs, hs);
+  }
+  for (let c = 0; c < 12; c++) {
+    hot(`st${c}`, [3 * c + 1, 3 * c + 2, 3 * c + 3], nx(c) + U / 2, 3 * U, long, hs);
+    if (c < 11) hot(`sl${c}`, range(3 * c + 1, 3 * c + 6), nx(c + 1), 3 * U, hs, hs);
+  }
+  if (mode === 'eu') {
+    hot('z3', [0, 3], U, U / 2, hs, long);
+    hot('z2', [0, 2], U, 1.5 * U, hs, long);
+    hot('z1', [0, 1], U, 2.5 * U, hs, long);
+    hot('zt23', [0, 2, 3], U, U, hs, hs);
+    hot('zt12', [0, 1, 2], U, 2 * U, hs, hs);
+    hot('z4', [0, 1, 2, 3], U, 3 * U, hs, hs);
+  } else {
+    hot('z00_3', [DZ, 3], U, U / 2, hs, long);
+    hot('z0_00_2', [0, DZ, 2], U, 1.5 * U, hs, long);
+    hot('z0_1', [0, 1], U, 2.5 * U, hs, long);
+    hot('zt00_23', [DZ, 2, 3], U, U, hs, hs);
+    hot('zt0_12', [0, 1, 2], U, 2 * U, hs, hs);
+    hot('z0_00', [0, DZ], U / 2, 1.5 * U, long, hs);
+    hot('z5', [0, DZ, 1, 2, 3], U, 3 * U, hs, hs);
+  }
+  return s;
+}
+
+function betName(sp) {
+  const n = sp.nums.length;
+  if (sp.cell === 'out' || n >= 12) return sp.label || sp.key;
+  const names = { 1: 'Straight', 2: 'Split', 3: 'Street', 4: 'Corner', 5: 'Five number', 6: 'Six-line' };
+  return `${names[n]} ${sp.nums.map(lbl).join('-')}`;
+}
+
+function buildLayout() {
+  sizeLayout();
+  spots = buildSpots();
+  const TW = 3 * U + 2 * R;
+  if (vertical) for (const sp of spots) {
+    const { x, y, w, h } = sp;
+    sp.x = TW - y - h; sp.y = x; sp.w = h; sp.h = w;
+  }
+  spotMap = {}; numCells = {};
+  const el = $('layout');
+  el.innerHTML = '';
+  el.style.width = (vertical ? TW : 14 * U) + 'px';
+  el.style.height = (vertical ? 14 * U : TW) + 'px';
+  el.classList.toggle('vert', vertical);
+  el.style.setProperty('--u', U + 'px');
+  for (const sp of spots) {
+    spotMap[sp.key] = sp;
+    const d = document.createElement('div');
+    d.style.left = sp.x + 'px'; d.style.top = sp.y + 'px';
+    d.style.width = sp.w + 'px'; d.style.height = sp.h + 'px';
+    if (sp.hot) d.className = 'hot';
+    else {
+      d.className = 'cell ' + sp.cell + (sp.cell === 'num' ? ' ' + colorOf(sp.nums[0]) : '');
+      if (sp.dia) {
+        const dm = document.createElement('div');
+        dm.className = 'diamond';
+        dm.style.background = sp.dia === 'red' ? 'var(--red)' : '#1d1d1f';
+        d.appendChild(dm);
+        d.setAttribute('aria-label', sp.dia);
+      } else d.textContent = sp.label;
+      if (sp.cell === 'num') numCells[sp.nums[0]] = d;
+    }
+    d.title = `${betName(sp)} · pays ${pays(sp.nums.length)}:1`;
+    d.onclick = () => placeBet(sp.key);
+    d.oncontextmenu = e => { e.preventDefault(); removeBet(sp.key); };
+    d.onmouseenter = () => sp.nums.forEach(n => numCells[n] && numCells[n].classList.add('hl'));
+    d.onmouseleave = () => sp.nums.forEach(n => numCells[n] && numCells[n].classList.remove('hl'));
+    el.appendChild(d);
+  }
+  const chips = document.createElement('div');
+  chips.id = 'chipLayer';
+  el.appendChild(chips);
+  renderBets();
+}
+
+/* ---------- Bets ---------- */
+const tableTotal = () => Object.values(bets).reduce((a, b) => a + b, 0);
+function clearWinMarks() {
+  if (wonKeys.size) { wonKeys.clear(); }
+  document.querySelectorAll('.cell.win').forEach(c => c.classList.remove('win'));
+}
+function placeBet(key) {
+  if (spinning) return;
+  if (Bank.get() < chipVal) { setMsg('Not enough in your bankroll for that chip', 'lose'); return; }
+  clearWinMarks();
+  Bank.add(-chipVal);
+  bets[key] = (bets[key] || 0) + chipVal;
+  placed.push({ key, amt: chipVal });
+  setMsg('');
+  renderBets();
+}
+function removeBet(key) {
+  if (spinning || !bets[key]) return;
+  Bank.add(bets[key]);
+  delete bets[key];
+  placed = placed.filter(p => p.key !== key);
+  renderBets();
+}
+function undo() {
+  if (spinning || !placed.length) return;
+  const p = placed.pop();
+  if (!bets[p.key]) return undo();
+  const amt = Math.min(p.amt, bets[p.key]);
+  bets[p.key] -= amt;
+  if (bets[p.key] <= 0) delete bets[p.key];
+  Bank.add(amt);
+  renderBets();
+}
+function clearBets() {
+  if (spinning) return;
+  const t = tableTotal();
+  if (t) Bank.add(t);
+  bets = {}; placed = [];
+  clearWinMarks();
+  renderBets();
+}
+function rebet() {
+  if (spinning || !lastBets) return;
+  const cur = tableTotal();
+  const need = Object.values(lastBets).reduce((a, b) => a + b, 0);
+  if (Bank.get() + cur < need) { setMsg(`You need ${money(need)} to repeat your last bets`, 'lose'); return; }
+  clearBets();
+  Bank.add(-need);
+  bets = { ...lastBets };
+  placed = Object.entries(bets).map(([key, amt]) => ({ key, amt }));
+  renderBets();
+}
+
+function renderBets() {
+  const layer = $('chipLayer');
+  if (!layer) return;
+  layer.innerHTML = '';
+  for (const [key, amt] of Object.entries(bets)) {
+    const sp = spotMap[key];
+    if (!sp) continue;
+    const w = document.createElement('div');
+    w.className = 'betchip' + (wonKeys.has(key) ? ' won' : '');
+    w.style.left = (sp.x + sp.w / 2) + 'px';
+    w.style.top = (sp.y + sp.h / 2) + 'px';
+    w.appendChild(chipEl(amt, true));
+    layer.appendChild(w);
+  }
+  $('betAmt').textContent = money(tableTotal());
+  const busy = spinning;
+  $('undoBtn').disabled = busy || !placed.length;
+  $('clearBtn').disabled = busy || !tableTotal();
+  $('rebetBtn').disabled = busy || !lastBets;
+  $('spinBtn').disabled = busy;
+  $('mEu').disabled = $('mUs').disabled = busy;
+  rack.refresh(Bank.get());
+}
+
+/* ---------- Wheel ---------- */
+const cv = $('wheel'), ctx = cv.getContext('2d');
+const S = 320, DPR = Math.min(window.devicePixelRatio || 1, 3);
+cv.width = S * DPR; cv.height = S * DPR;
+const C = S / 2;
+const R_RIM = C - 2, R_TRACK = C * 0.84, R_NUM_OUT = C * 0.74, R_NUM_IN = C * 0.6, R_POCKET_IN = C * 0.48, R_BALL_REST = C * 0.54;
+let wheelImg = null;
+const COLORS = { red: '#c0262d', black: '#1d1d1f', green: '#1f7a4d' };
+
+function makeWheelImage() {
+  const nums = WHEELS[mode], N = nums.length, step = 2 * Math.PI / N;
+  const off = document.createElement('canvas');
+  off.width = S * DPR; off.height = S * DPR;
+  const g = off.getContext('2d');
+  g.scale(DPR, DPR);
+  g.translate(C, C);
+  for (let i = 0; i < N; i++) {
+    const a = i * step - Math.PI / 2, a0 = a - step / 2, a1 = a + step / 2, col = COLORS[colorOf(nums[i])];
+    g.beginPath(); g.arc(0, 0, R_NUM_OUT, a0, a1); g.arc(0, 0, R_NUM_IN, a1, a0, true); g.closePath();
+    g.fillStyle = col; g.fill();
+    g.beginPath(); g.arc(0, 0, R_NUM_IN, a0, a1); g.arc(0, 0, R_POCKET_IN, a1, a0, true); g.closePath();
+    g.fillStyle = col; g.fill();
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fill();
+    g.save();
+    g.rotate(a + Math.PI / 2);
+    g.fillStyle = '#fff';
+    g.font = `700 ${N > 37 ? 10 : 11}px Georgia, serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(lbl(nums[i]), 0, -(R_NUM_OUT + R_NUM_IN) / 2);
+    g.restore();
+    // frets
+    g.strokeStyle = 'rgba(233,196,106,.85)'; g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(Math.cos(a0) * R_POCKET_IN, Math.sin(a0) * R_POCKET_IN);
+    g.lineTo(Math.cos(a0) * R_NUM_OUT, Math.sin(a0) * R_NUM_OUT);
+    g.stroke();
+  }
+  g.strokeStyle = 'rgba(233,196,106,.9)'; g.lineWidth = 1.5;
+  for (const r of [R_NUM_OUT, R_NUM_IN, R_POCKET_IN]) { g.beginPath(); g.arc(0, 0, r, 0, 2 * Math.PI); g.stroke(); }
+  // cone
+  const cone = g.createRadialGradient(0, 0, 4, 0, 0, R_POCKET_IN);
+  cone.addColorStop(0, '#b07a48'); cone.addColorStop(.7, '#7a4b2a'); cone.addColorStop(1, '#5a3519');
+  g.beginPath(); g.arc(0, 0, R_POCKET_IN - 1, 0, 2 * Math.PI); g.fillStyle = cone; g.fill();
+  // turret
+  g.strokeStyle = '#e9c46a'; g.lineWidth = 4; g.lineCap = 'round';
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * C * 0.3, Math.sin(a) * C * 0.3); g.stroke();
+    g.beginPath(); g.arc(Math.cos(a) * C * 0.3, Math.sin(a) * C * 0.3, 4, 0, 2 * Math.PI); g.fillStyle = '#e9c46a'; g.fill();
+  }
+  g.beginPath(); g.arc(0, 0, 11, 0, 2 * Math.PI);
+  const hub = g.createRadialGradient(-3, -3, 1, 0, 0, 11);
+  hub.addColorStop(0, '#fff3c4'); hub.addColorStop(1, '#c9a040');
+  g.fillStyle = hub; g.fill();
+  wheelImg = off;
+}
+
+function drawStatic() {
+  // wooden rim and ball track
+  const rim = ctx.createRadialGradient(C, C, R_TRACK, C, C, R_RIM);
+  rim.addColorStop(0, '#4a2c16'); rim.addColorStop(.5, '#8a5a35'); rim.addColorStop(1, '#5a3519');
+  ctx.beginPath(); ctx.arc(C, C, R_RIM, 0, 2 * Math.PI); ctx.fillStyle = rim; ctx.fill();
+  const track = ctx.createRadialGradient(C, C, R_NUM_OUT, C, C, R_TRACK);
+  track.addColorStop(0, '#2b1a0d'); track.addColorStop(1, '#6b4226');
+  ctx.beginPath(); ctx.arc(C, C, R_TRACK, 0, 2 * Math.PI); ctx.fillStyle = track; ctx.fill();
+  ctx.strokeStyle = 'rgba(233,196,106,.6)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(C, C, R_TRACK, 0, 2 * Math.PI); ctx.stroke();
+}
+
+let W = 0, ballRel = 0, ballShown = false, anim = null, last = performance.now();
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const smooth = t => t * t * (3 - 2 * t);
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, .1);
+  last = now;
+  let ballR = R_BALL_REST, rel = ballRel;
+  if (anim) {
+    const t = Math.min(1, (now - anim.t0) / anim.dur);
+    W = anim.W0 + (anim.W1 - anim.W0) * easeOut(t);
+    rel = anim.rel0 + (anim.rel1 - anim.rel0) * easeOut(t);
+    if (t < 0.55) ballR = R_TRACK - 6;
+    else {
+      const k = Math.min(1, (t - 0.55) / 0.3);
+      ballR = (R_TRACK - 6) + (R_BALL_REST - (R_TRACK - 6)) * smooth(k);
+      if (k > 0.5 && k < 1) ballR += Math.sin((k - .5) * Math.PI * 6) * 5 * (1 - k);
+    }
+    if (t >= 1) { const a = anim; anim = null; ballRel = a.rel1; rel = a.rel1; a.done(); }
+  } else {
+    W += 0.25 * dt;
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, S, S);
+  drawStatic();
+  ctx.save();
+  ctx.translate(C, C); ctx.rotate(W); ctx.translate(-C, -C);
+  ctx.drawImage(wheelImg, 0, 0, S, S);
+  ctx.restore();
+  if (ballShown) {
+    const a = W + rel - Math.PI / 2;
+    const bx = C + Math.cos(a) * ballR, by = C + Math.sin(a) * ballR;
+    const bg = ctx.createRadialGradient(bx - 2, by - 2, 1, bx, by, 6);
+    bg.addColorStop(0, '#fff'); bg.addColorStop(1, '#bdbdbd');
+    ctx.beginPath(); ctx.arc(bx, by, 6, 0, 2 * Math.PI);
+    ctx.fillStyle = bg; ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 4; ctx.fill(); ctx.shadowBlur = 0;
+  }
+  requestAnimationFrame(frame);
+}
+
+function spinTo(index) {
+  return new Promise(done => {
+    const N = WHEELS[mode].length, step = 2 * Math.PI / N, target = index * step, TAU = 2 * Math.PI;
+    const W0 = W, W1 = W0 + TAU * (1.4 + Math.random() * 0.6);
+    const rel0 = ballShown ? ballRel : Math.random() * TAU;
+    const k = Math.ceil((target - rel0 + TAU * 7) / TAU);
+    const rel1 = target - TAU * k;
+    ballShown = true;
+    anim = { t0: performance.now(), dur: 6200, W0, W1, rel0, rel1, done };
+  });
+}
+
+/* ---------- Spin ---------- */
+function setMsg(text, cls) { const m = $('msg'); m.textContent = text; m.className = 'msg' + (cls ? ' ' + cls : ''); }
+
+async function spin() {
+  if (spinning) return;
+  spinning = true;
+  clearWinMarks();
+  if (tableTotal()) lastBets = { ...bets };
+  renderBets();
+  setMsg('No more bets…');
+  $('rName').textContent = 'Spinning';
+  const nums = WHEELS[mode];
+  const idx = randInt(nums.length);
+  const n = nums[idx];
+  await spinTo(idx);
+
+  const col = colorOf(n);
+  const disc = $('disc');
+  disc.textContent = lbl(n);
+  disc.className = 'disc ' + col;
+  const parts = [col[0].toUpperCase() + col.slice(1)];
+  if (n !== 0 && n !== DZ) parts.push(n % 2 ? 'Odd' : 'Even', n <= 18 ? '1 to 18' : '19 to 36');
+  $('rName').textContent = `${lbl(n)} · ${parts.join(' · ')}`;
+  if (numCells[n]) numCells[n].classList.add('win');
+
+  let winnings = 0, lost = 0;
+  const kept = {};
+  for (const [key, amt] of Object.entries(bets)) {
+    const sp = spotMap[key];
+    if (sp.nums.includes(n)) { winnings += amt * pays(sp.nums.length); kept[key] = amt; wonKeys.add(key); }
+    else lost += amt;
+  }
+  if (winnings) Bank.add(winnings);
+  bets = kept;
+  placed = Object.entries(kept).map(([key, amt]) => ({ key, amt }));
+  const net = winnings - lost;
+  if (lastBets && Object.keys(lastBets).length && (winnings || lost)) {
+    spins++; sessionNet += net;
+    if (winnings) setMsg(`You win ${money(winnings)}${lost ? ` · lost ${money(lost)} elsewhere` : ''}`, 'win');
+    else setMsg(`No winners · lost ${money(lost)}`, 'lose');
+  } else setMsg('');
+  history.unshift(n);
+  history = history.slice(0, 20);
+  spinning = false;
+  renderHistory();
+  renderBets();
+}
+
+function renderHistory() {
+  $('history').innerHTML = history.map(n => `<span class="${colorOf(n)}">${lbl(n)}</span>`).join('');
+  const reds = history.filter(n => colorOf(n) === 'red').length;
+  const blacks = history.filter(n => colorOf(n) === 'black').length;
+  const greens = history.length - reds - blacks;
+  $('totals').innerHTML = history.length
+    ? [['Last ' + history.length + ': red', reds], ['Black', blacks], ['Green', greens],
+       ['Session', (sessionNet >= 0 ? '+' : '−') + money(Math.abs(sessionNet))]]
+      .map(([k, v]) => `<span class="pill">${k}<b>${v}</b></span>`).join('')
+    : '';
+}
+
+function setMode(m) {
+  if (spinning || m === mode && wheelImg) return;
+  clearBets();
+  mode = m;
+  try { localStorage.setItem('casinoNight.rouletteMode', m); } catch (e) {}
+  lastBets = null;
+  history = [];
+  ballShown = false;
+  $('mEu').classList.toggle('on', m === 'eu');
+  $('mUs').classList.toggle('on', m === 'us');
+  makeWheelImage();
+  buildLayout();
+  renderHistory();
+}
+
+/* ---------- Wiring ---------- */
+const rack = chipRack($('rack'), [1, 5, 25, 100, 500, 1000], d => { chipVal = d; }, chipVal);
+$('undoBtn').onclick = undo;
+$('clearBtn').onclick = clearBets;
+$('rebetBtn').onclick = rebet;
+$('spinBtn').onclick = spin;
+$('mEu').onclick = () => setMode('eu');
+$('mUs').onclick = () => setMode('us');
+document.addEventListener('keydown', e => {
+  if (e.key === ' ' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); spin(); }
+});
+Bank.subscribe(() => { if (wheelImg) rack.refresh(Bank.get()); });
+let resizeT;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { const old = U, ov = vertical; sizeLayout(); if (U !== old || vertical !== ov) buildLayout(); }, 150);
+});
+
+const startMode = mode; mode = null; setMode(startMode);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
